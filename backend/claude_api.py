@@ -6,9 +6,14 @@ from dotenv import load_dotenv
 
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), ".env"))
 
-client = Groq(api_key=os.getenv("GROQ_API_KEY"))
-
 CACHE_DIR = os.path.join(os.path.dirname(__file__), "..", "cache")
+os.makedirs(CACHE_DIR, exist_ok=True)
+
+def _client():
+    key = os.getenv("GROQ_API_KEY")
+    if not key:
+        raise RuntimeError("GROQ_API_KEY environment variable is not set")
+    return Groq(api_key=key)
 
 def get_cache_path(video_id: str, level: str) -> str:
     return os.path.join(CACHE_DIR, f"{video_id}_{level}.json")
@@ -47,7 +52,7 @@ def chunk_text(text: str, chunk_size: int = 6000) -> list:
     return chunks
 
 def summarize_chunk(chunk: str, index: int) -> str:
-    response = client.chat.completions.create(
+    response = _client().chat.completions.create(
         model="llama-3.1-8b-instant",
         max_tokens=500,
         messages=[{
@@ -66,7 +71,7 @@ def generate_chapter(summaries_batch: list, chapter_num: int, total_chapters: in
     """Generate one rich detailed chapter from a batch of 5 summaries."""
     batch_text = "\n\n".join([f"Part {i+1}:\n{s}" for i, s in enumerate(summaries_batch)])
 
-    response = client.chat.completions.create(
+    response = _client().chat.completions.create(
         model="llama-3.1-8b-instant",
         max_tokens=2000,
         messages=[{
@@ -95,7 +100,7 @@ Content for this chapter:
 
 def generate_quiz(chapter_titles: str, combined_content: str) -> str:
     """Generate a comprehensive quiz from chapter titles and content."""
-    response = client.chat.completions.create(
+    response = _client().chat.completions.create(
         model="llama-3.1-8b-instant",
         max_tokens=3000,
         messages=[{
