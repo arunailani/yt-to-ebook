@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>YT to eBook</title>
+  <style>
+    body { font-family: sans-serif; max-width: 800px; margin: 40px auto; padding: 0 20px; }
+    input { width: 100%; padding: 10px; font-size: 16px; margin-bottom: 10px; box-sizing: border-box; }
+    .btn { padding: 10px 24px; font-size: 16px; cursor: pointer; border: none; border-radius: 4px; margin-right: 10px; }
+    .btn-primary { background: #2563eb; color: white; }
+    .btn-success { background: #16a34a; color: white; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    #status { margin-top: 12px; color: #555; }
+    #output { margin-top: 30px; }
+    .section { background: #f8fafc; padding: 24px; border-radius: 8px; margin-bottom: 24px; border: 1px solid #e2e8f0; }
+    h2 { border-bottom: 2px solid #2563eb; padding-bottom: 6px; margin-bottom: 16px; }
+    pre { background: #f4f4f4; padding: 16px; border-radius: 6px; white-space: pre-wrap; word-wrap: break-word; font-size: 13px; line-height: 1.7; }
+    .actions { margin-bottom: 16px; }
+  </style>
+</head>
+<body>
+  <h1>YouTube → eBook + Quiz</h1>
+  <input type="text" id="urlInput" placeholder="Paste YouTube URL here..." />
+  <button class="btn btn-primary" id="generateBtn" onclick="generate()">Generate</button>
+  <p id="status"></p>
+
+  <div id="output" style="display:none;">
+
+    <div class="section">
+      <h2>📖 eBook</h2>
+      <div class="actions">
+        <button class="btn btn-success" onclick="downloadPDF()">⬇️ Download as PDF</button>
+      </div>
+      <pre id="ebookContent"></pre>
+    </div>
+
+    <div class="section">
+      <h2>📝 Quiz</h2>
+      <pre id="quizContent"></pre>
+    </div>
+
+  </div>
+
+  <script>
+    let ebookText = "";
+    let videoTitle = "";
+
+    async function generate() {
+      const url = document.getElementById("urlInput").value.trim();
+      const btn = document.getElementById("generateBtn");
+      const status = document.getElementById("status");
+      const output = document.getElementById("output");
+
+      if (!url) { alert("Please paste a YouTube URL first."); return; }
+
+      btn.disabled = true;
+      status.textContent = "Generating... (long videos may take a few minutes)";
+      output.style.display = "none";
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 1800000);
+
+      try {
+        const response = await fetch("/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+          signal: controller.signal
+        });
+
+        clearTimeout(timeout);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Something went wrong");
+
+        ebookText = data.ebook;
+        videoTitle = data.title || "ebook";
+
+        document.getElementById("ebookContent").textContent = data.ebook;
+        document.getElementById("quizContent").textContent = data.quiz;
+        output.style.display = "block";
+        status.textContent = "✅ Done!";
+      } catch (err) {
+        clearTimeout(timeout);
+        if (err.name === "AbortError") {
+          status.textContent = "Timed out. Try again — cached progress will be reused.";
+        } else {
+          status.textContent = "Error: " + err.message;
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function downloadPDF() {
+      if (!ebookText) { alert("Generate an eBook first."); return; }
+
+      const status = document.getElementById("status");
+      status.textContent = "Generating PDF...";
+
+      try {
+        const response = await fetch("/download-pdf", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content: ebookText,
+            filename: videoTitle || "ebook",
+            video_title: videoTitle || "Study Guide"
+          })
+        });
+
+        if (!response.ok) throw new Error("PDF generation failed");
+
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${videoTitle || "ebook"}.pdf`;
+        a.click();
+        window.URL.revokeObjectURL(url);
+        status.textContent = "✅ PDF downloaded!";
+      } catch (err) {
+        status.textContent = "Error: " + err.message;
+      }
+    }
+  </script>
+</body>
+</html>
