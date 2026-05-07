@@ -189,7 +189,7 @@ def generate_ebook_and_quiz(transcript: str, video_id: str) -> dict:
     print(f"\n📚 Assembling full eBook...")
 
     # Generate title and intro from first chapter content
-    title_response = client.chat.completions.create(
+    title_response = _client().chat.completions.create(
         model="llama-3.1-8b-instant",
         max_tokens=300,
         messages=[{
